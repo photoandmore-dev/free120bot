@@ -627,12 +627,27 @@ def forward_user_message_to_team(message):
 # ============================================================
 
 @bot.message_handler(
+    content_types=[
+        "text",
+        "photo",
+        "document",
+        "video",
+        "audio",
+        "voice",
+        "video_note",
+        "animation",
+        "sticker",
+        "location",
+        "contact",
+        "venue",
+        "poll",
+    ],
     func=lambda message: (
         message.chat.id == FEEDBACK_CHAT_ID
         and message.reply_to_message is not None
         and message.from_user is not None
         and not message.from_user.is_bot
-    )
+    ),
 )
 def reply_from_team(message):
     replied_message_id = message.reply_to_message.message_id
