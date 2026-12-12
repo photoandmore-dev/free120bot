@@ -650,6 +650,11 @@ def forward_user_message_to_team(message):
     ),
 )
 def reply_from_team(message):
+    print(
+    f"[TEAM REPLY] type={message.content_type}, "
+    f"message_id={message.message_id}, "
+    f"reply_to={message.reply_to_message.message_id}"
+)
     replied_message_id = message.reply_to_message.message_id
     user_id = get_user_for_group_message(replied_message_id)
 
