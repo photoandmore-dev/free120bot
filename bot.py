@@ -3,6 +3,7 @@ import json
 import os
 import re
 import sqlite3
+import traceback
 from datetime import date, datetime, timezone
 from pathlib import Path
 
@@ -28,10 +29,10 @@ CSV_URL = (
     "export?format=csv&gid=949169408"
 )
 
-GOOGLE_SHEET_ID = os.getenv("GOOGLE_SHEET_ID", "")
-GOOGLE_SHEET_TAB = os.getenv("GOOGLE_SHEET_TAB", "Заявки")
-GOOGLE_CREDENTIALS_JSON = os.getenv("GOOGLE_CREDENTIALS_JSON", "")
-GOOGLE_CREDENTIALS_FILE = os.getenv("GOOGLE_CREDENTIALS_FILE", "")
+GOOGLE_SHEET_ID = os.getenv("GOOGLE_SHEET_ID", "").strip()
+GOOGLE_SHEET_TAB = os.getenv("GOOGLE_SHEET_TAB", "Заявки").strip() or "Заявки"
+GOOGLE_CREDENTIALS_JSON = os.getenv("GOOGLE_CREDENTIALS_JSON", "").strip()
+GOOGLE_CREDENTIALS_FILE = os.getenv("GOOGLE_CREDENTIALS_FILE", "").strip()
 
 VASILISA_BOT_URL = os.getenv(
     "VASILISA_BOT_URL",
@@ -72,12 +73,14 @@ BTN_STORIES = "🎨 Смотреть истории"
 BTN_SEARCH = "🔎 Найти человека"
 BTN_BIRTHDAYS = "🎂 Ближайшие дни рождения"
 BTN_DONATE = "❤️ Поддержать кампанию"
+BTN_FORM = "📝 Заполнить анкету"
 
 MENU_BUTTONS = {
     BTN_STORIES,
     BTN_SEARCH,
     BTN_BIRTHDAYS,
     BTN_DONATE,
+    BTN_FORM,
 }
 
 
@@ -85,6 +88,7 @@ def make_main_menu():
     markup = types.ReplyKeyboardMarkup(resize_keyboard=True)
     markup.row(BTN_STORIES)
     markup.row(BTN_SEARCH, BTN_BIRTHDAYS)
+    markup.row(BTN_FORM)
     markup.row(BTN_DONATE)
     return markup
 
@@ -191,14 +195,24 @@ init_db()
 # ЗАПИСЬ АНКЕТЫ В GOOGLE ТАБЛИЦУ
 # ============================================================
 
+def extract_sheet_id(raw_value):
+    match = re.search(r"/d/([a-zA-Z0-9-_]+)", raw_value)
+    if match:
+        return match.group(1)
+    return raw_value.strip()
+
+
 def get_sheets_worksheet():
-    if not GOOGLE_SHEET_ID:
+    sheet_id = extract_sheet_id(GOOGLE_SHEET_ID)
+    if not sheet_id:
         raise RuntimeError("Не задана переменная окружения GOOGLE_SHEET_ID")
 
     scopes = ["https://www.googleapis.com/auth/spreadsheets"]
 
     if GOOGLE_CREDENTIALS_JSON:
-        creds_info = json.loads(GOOGLE_CREDENTIALS_JSON)
+        creds_info = json.loads(GOOGLE_CREDENTIALS_JSON, strict=False)
+        if "private_key" in creds_info:
+            creds_info["private_key"] = creds_info["private_key"].replace("\\n", "\n")
         credentials = Credentials.from_service_account_info(
             creds_info,
             scopes=scopes,
@@ -214,7 +228,7 @@ def get_sheets_worksheet():
         )
 
     client = gspread.authorize(credentials)
-    spreadsheet = client.open_by_key(GOOGLE_SHEET_ID)
+    spreadsheet = client.open_by_key(sheet_id)
 
     try:
         worksheet = spreadsheet.worksheet(GOOGLE_SHEET_TAB)
@@ -284,7 +298,7 @@ def get_person(df, person_id):
 
 
 # ============================================================
-# АНКЕТА (/form)
+# АНКЕТА (/form и кнопка меню)
 # ============================================================
 
 BTN_FORM_CANCEL = "❌ Отменить анкету"
@@ -370,6 +384,10 @@ def ask_contact(chat_id):
 @bot.message_handler(
     commands=["form"],
     func=lambda message: message.chat.type == "private",
+)
+@bot.message_handler(
+    func=lambda message: message.chat.type == "private"
+    and message.text == BTN_FORM
 )
 def start_form(message):
     waiting_for_search.pop(message.from_user.id, None)
@@ -524,7 +542,8 @@ def handle_form_step(message, step, data):
         try:
             append_form_to_sheet(user_id, data)
         except Exception as error:
-            print(f"Ошибка записи анкеты в Google Таблицу: {error}")
+            print(f"Ошибка записи анкеты в Google Таблицу: {type(error).__name__}: {error}")
+            traceback.print_exc()
             save_form_session(user_id, "contact", data)
             bot.send_message(
                 chat_id,
@@ -1141,6 +1160,17 @@ def handle_other_messages(message):
 # ============================================================
 
 if __name__ == "__main__":
+    try:
+        bot.set_my_commands(
+            [
+                types.BotCommand("start", "Открыть главное меню"),
+                types.BotCommand("form", "Заполнить анкету"),
+                types.BotCommand("cancel", "Отменить заполнение анкеты"),
+            ]
+        )
+    except Exception as error:
+        print(f"Не удалось зарегистрировать команды меню: {error}")
+
     print("Bot is running...")
     bot.infinity_polling(
         skip_pending=True,
