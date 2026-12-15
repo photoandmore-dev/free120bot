@@ -73,7 +73,7 @@ BTN_STORIES = "🎨 Смотреть истории"
 BTN_SEARCH = "🔎 Найти человека"
 BTN_BIRTHDAYS = "🎂 Ближайшие дни рождения"
 BTN_DONATE = "❤️ Поддержать кампанию"
-BTN_FORM = "📝 Заполнить анкету"
+BTN_FORM = "📝 Запрос финансовой помощи"
 
 MENU_BUTTONS = {
     BTN_STORIES,
@@ -394,7 +394,7 @@ def start_form(message):
     save_form_session(message.from_user.id, "full_name", {})
     bot.send_message(
         message.chat.id,
-        "Заполняем анкету (7 шагов). В любой момент можно нажать «❌ Отменить анкету».\n\n"
+        "Заполняем анкету на финансовую помощь (7 шагов). В любой момент можно нажать «❌ Отменить анкету».\n\n"
         "1/7. Укажите ФИО ПЗК:",
         reply_markup=make_form_keyboard(),
     )
